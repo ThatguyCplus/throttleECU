@@ -48,10 +48,22 @@ CUSTOM_SYMS = {
                       ("11", "EP", "B", "passive")]),
     "SQJ147ELP": ("Q", [("5", "D", "L", "passive"), ("1", "S", "R", "passive"), ("2", "S", "R", "passive"),
                         ("3", "S", "R", "passive"), ("4", "G", "B", "input")]),
-    # TLV733P-Q1 in the DRV (WSON-6) package: SBVS283F Table 5-1. NOT the SOT-23 (DBV) pin order.
-    "TLV73312_DRV": ("U", [("6", "IN", "L", "power_in"), ("4", "EN", "L", "input"), ("1", "OUT", "R", "power_out"),
-                           ("2", "NC", "R", "no_connect"), ("5", "NC", "R", "no_connect"), ("3", "GND", "B", "power_in"),
-                           ("7", "EP", "B", "passive")]),
+    "SQJ486EP": ("Q", [("5", "D", "R", "passive"), ("1", "S", "L", "passive"), ("2", "S", "L", "passive"),
+                       ("3", "S", "L", "passive"), ("4", "G", "B", "input")]),
+    # TLV733P-Q1 in the DBV (SOT-23-5) package: SBVS283F Table 5-1. NOT the WSON (DRV) pin order.
+    "TLV73312_DBV": ("U", [("1", "IN", "L", "power_in"), ("3", "EN", "L", "input"), ("5", "OUT", "R", "power_out"),
+                           ("4", "NC", "R", "no_connect"), ("2", "GND", "B", "power_in")]),
+    # TPS7B82-Q1 in the DGN (HVSSOP-8) package: SLVSDQ0K Table 4-1.
+    "TPS7B8233_DGN": ("U", [("1", "IN", "L", "power_in"), ("2", "EN", "L", "input"), ("8", "OUT", "R", "power_out"),
+                            ("3", "NC", "R", "no_connect"), ("7", "NC", "R", "no_connect"), ("4", "GND", "B", "power_in"),
+                            ("5", "GND", "B", "power_in"), ("6", "GND", "B", "power_in"), ("9", "EP", "B", "passive")]),
+    # TPS61032 in the PWP (HTSSOP-16) package: SLUS534G Pin Functions. VOUT passive: PWR_FLAG marks the ORed rail.
+    "TPS61032": ("U", [("6", "VBAT", "L", "power_in"), ("9", "EN", "L", "input"), ("7", "LBI", "L", "input"),
+                       ("8", "SYNC", "L", "input"), ("1", "SW", "R", "passive"), ("2", "SW", "R", "passive"),
+                       ("13", "VOUT", "R", "passive"), ("14", "VOUT", "R", "passive"), ("15", "VOUT", "R", "passive"),
+                       ("12", "FB", "R", "passive"), ("10", "LBO", "R", "open_collector"), ("16", "NC", "R", "no_connect"),
+                       ("3", "PGND", "B", "power_in"), ("4", "PGND", "B", "power_in"), ("5", "PGND", "B", "power_in"),
+                       ("11", "GND", "B", "power_in"), ("17", "EP", "B", "passive")]),
     # TMS570LS0432 100-pin PZ: every pin from SPNS186C Tables 4-1 .. 4-16 (rev 0.7, CH-B monitor).
     "TMS570LS0432": ("U", [(n, nm, "L", "bidirectional") for n, nm in (
         ("1", "GIOA0/SPI3nCS3"), ("2", "GIOA1/SPI3nCS2"), ("5", "GIOA2/SPI3nCS1"), ("8", "GIOA3/SPI2nCS3"),
@@ -153,7 +165,7 @@ def _pin_type_fix(name, num, pname, ptype):
         return "open_collector"                  # UV/OV are open-drain on TPS3702-Q1
     if name == "TPS1H100" and pname == "OUT":
         return "passive"                         # one output across three pins
-    if name in ("LM66100DCK", "MCP73833-xxx-MF", "TPS61092") and ptype == "power_out":
+    if name in ("LM66100DCK", "MCP73833-xxx-UN") and ptype == "power_out":
         return "passive"                         # ORed / battery-backed rails: PWR_FLAG marks the source
     if name in VENDOR_SYMS and pname == "GND":
         return "power_in"                        # some vendor symbols mark GND as power_out

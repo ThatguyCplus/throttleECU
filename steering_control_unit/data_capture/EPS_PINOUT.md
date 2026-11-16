@@ -94,7 +94,7 @@ Viewed from the wire side of the female terminals (pin 12 is not used):
 
 - **Type:** inductive. Two coils on the pinion shaft feed an integrated circuit, which is powered by Vcc1 (battery) and Vcc2 (5 V).
 - **Outputs:** VT3 and VT6 are about **1.5–3.5 V** while steering.
-- **Redundancy:** the ECU checks each channel on its own (DTC 11, DTC 15) and also their **average** (DTC 16). That suggests the two channels move in opposite directions around ~2.5 V. **Verify this on the first capture.**
+- **Redundancy:** the ECU checks each channel on its own (DTC 11, DTC 15) and also their **average** (DTC 16). **Measured 2026-11-15 (`bench_data/2026-11-15`): the two channels move in phase**, same gain, VT6 about 10–20 mV above VT3, within ±13 mV of each other from stop to stop. Rest about 2.55 V, end stops about 1.2 and 3.8 V. So DTC 16 is a mismatch check between two like signals, not a sum check.
 - **7P black connector at the gearbox:**
 
   | Pin | Wire | Signal |

@@ -31,6 +31,7 @@ import pcbnew
 import make_pcb as M
 
 CLR = 0.16          # netclass clearance is 0.15
+TORQUE_CLR = 0.31   # Torque netclass clearance is 0.3, against everything
 STEP = 0.1
 VIA_D, DRILL = 0.5, 0.25
 HOLE_CC = 0.75      # via drill to any drill, centre to centre (as bridge())
@@ -39,6 +40,9 @@ RIP_COST = float(os.environ.get("RRR_RIP_COST", "30"))   # per grid step through
 DEPTH = int(os.environ.get("RRR_DEPTH", "3"))             # how many nets deep a put-back may rip in turn
 TRIES = int(os.environ.get("RRR_TRIES", "8"))             # top-level retries, each banning the last try's rips
 VIA_COST = 12.0
+GNDRIP = os.environ.get("RRR_GNDRIP", "0") == "1"   # GND vias and stubs may go too; run `make_pcb.py fanout` after (off by default)
+PLANE = os.environ.get("RRR_PLANE", "0") == "1"   # last resort: the In1 GND plane may carry leftovers (off by default)
+PLANE_COST = float(os.environ.get("RRR_PLANE_COST", "4"))   # extra per grid step on In1, so slits stay short
 ESCAPE = float(os.environ.get("RRR_ESCAPE", "1.0"))   # trace segments ending this close to their own pad are never ripped
 BAN = os.environ.get("RRR_BAN", "top")      # retry ban: "top" = first-level rips, "deep" = innermost failing rips
 VIAS = os.environ.get("RRR_VIAS", "0") == "1"   # signal vias may be ripped too (with their segments)
@@ -131,6 +135,10 @@ class World:
     def __init__(self, board):
         self.board = board
         self.sig = list(M.SIG)
+        self.plane = None
+        if PLANE:
+            self.plane = 1
+            self.sig.insert(1, pcbnew.In1_Cu)
         self.L = len(self.sig)
         to = lambda v: (pcbnew.ToMM(v.x), pcbnew.ToMM(v.y))
         allL = frozenset(range(self.L))
@@ -164,8 +172,9 @@ class World:
             a, b = to(t.GetStart()), to(t.GetEnd())
             # pad escape stubs stay: a fine-pitch pin has one way out, and a new trace across it
             # would leave the ripped net no way back to its pin
-            rip = net not in ("GND", "") and not any(s in net for s in FIXED) and w <= 0.25 + 1e-6 \
-                and not t.IsLocked() and t.Type() == pcbnew.PCB_TRACE_T and not (on_pad(a, net) or on_pad(b, net))
+            gnd = GNDRIP and net == "GND"
+            rip = (gnd or net not in ("GND", "")) and not any(s in net for s in FIXED) and w <= 0.25 + 1e-6 \
+                and (gnd or not t.IsLocked()) and t.Type() == pcbnew.PCB_TRACE_T and (gnd or not (on_pad(a, net) or on_pad(b, net)))
             self.items.append(Item("seg", (a, b), frozenset([self.sig.index(t.GetLayer())]), w / 2, net, tid, rip))
         self.via_segs = {}                         # via item -> the segments touching it
         if VIAS:
@@ -175,9 +184,10 @@ class World:
                     for e in it.g:
                         segs_at.setdefault((it.net, _key(e)), []).append(k)
             for k, it in enumerate(self.items):
-                if it.kind != "circ" or it.tid is None or it.net in ("GND", "") or any(s in it.net for s in FIXED):
+                gnd = GNDRIP and it.net == "GND"
+                if it.kind != "circ" or it.tid is None or (it.net in ("GND", "") and not gnd) or any(s in it.net for s in FIXED):
                     continue
-                if self.tracks[it.tid].IsLocked() or any(r[0] <= it.g[0] <= r[2] and r[1] <= it.g[1] <= r[3]
+                if (self.tracks[it.tid].IsLocked() and not gnd) or any(r[0] <= it.g[0] <= r[2] and r[1] <= it.g[1] <= r[3]
                                                           for r in pad_rects.get(it.net, ())):
                     continue                       # a via in a pad is that pad's connection
                 touch = segs_at.get((it.net, _key(it.g)), [])
@@ -203,6 +213,10 @@ class World:
         self.edge = (pcbnew.ToMM(eb.GetLeft()), pcbnew.ToMM(eb.GetTop()), pcbnew.ToMM(eb.GetRight()), pcbnew.ToMM(eb.GetBottom()))
         self.new = []                              # (kind, data, net, width) committed so far
 
+    @staticmethod
+    def clr(net, other):
+        return TORQUE_CLR if net in M.TORQUE or other in M.TORQUE else CLR
+
     # ---------------------------------------------------------------- grid
     def grid(self, net, w, box, rip_ok, margin):
         x0, y0, x1, y1 = box
@@ -213,8 +227,7 @@ class World:
         rip = np.zeros((self.L, nx, ny), bool)
         vhard = np.zeros((nx, ny), bool)
         vrip = np.zeros((nx, ny), bool)
-        need, vneed = w / 2 + CLR + margin, VIA_D / 2 + CLR + margin
-        reach = max(need, vneed)
+        reach = max(w, VIA_D) / 2 + TORQUE_CLR + margin
         for it in self.items:
             if it.removed or (it.net == net and it.kind != "keep"):
                 continue
@@ -224,6 +237,8 @@ class World:
             if i0 > i1 or j0 > j1:
                 continue
             d = it.dist(X[i0:i1 + 1, None], Y[None, j0:j1 + 1])
+            c = self.clr(net, it.net)
+            need, vneed = w / 2 + c + margin, VIA_D / 2 + c + margin
             if it.kind == "keep":
                 for li in it.layers:
                     hard[li, i0:i1 + 1, j0:j1 + 1] |= d < w / 2
@@ -279,7 +294,7 @@ class World:
                 ii, jj = i + di, j + dj
                 if not (0 <= ii < nx and 0 <= jj < ny) or hard[li, ii, jj]:
                     continue
-                cc = c + mc + (rip_cost if rip[li, ii, jj] else 0.0)
+                cc = c + mc + (rip_cost if rip[li, ii, jj] else 0.0) + (PLANE_COST * mc if li == self.plane else 0.0)
                 m = (li, ii, jj)
                 if cc < best.get(m, 1e18):
                     best[m] = cc
@@ -333,7 +348,7 @@ class World:
             for k, it in enumerate(self.items):
                 if it.removed or l not in it.layers or (it.net == net and it.kind != "keep"):
                     continue
-                lim = w / 2 if it.kind == "keep" else w / 2 + CLR
+                lim = w / 2 if it.kind == "keep" else w / 2 + self.clr(net, it.net)
                 b = it.bbox
                 if min(p[0], q[0]) - lim > b[2] or max(p[0], q[0]) + lim < b[0] or \
                         min(p[1], q[1]) - lim > b[3] or max(p[1], q[1]) + lim < b[1]:
@@ -361,7 +376,7 @@ class World:
                     continue
                 if it.kind == "keep" and not (it.layers - {0, self.L - 1}):
                     continue
-                lim = VIA_D / 2 if it.kind == "keep" else VIA_D / 2 + CLR
+                lim = VIA_D / 2 if it.kind == "keep" else VIA_D / 2 + self.clr(net, it.net)
                 b = it.bbox
                 if v[0] + lim < b[0] or v[0] - lim > b[2] or v[1] + lim < b[1] or v[1] - lim > b[3]:
                     continue
@@ -439,6 +454,8 @@ class World:
         # a nested put-back can rip the neighbour of a piece still waiting here, and the two then
         # go back as one piece. `handled` keeps a piece from being put back twice.
         for rnet in dict.fromkeys(self.items[k].net for k in ripped):
+            if rnet == "GND":                          # not put back here: the fan-out step re-places it
+                continue
             ks = [k for k in journal if self.items[k].net == rnet and k not in self.handled]
             pieces, left = [], set(ks)
             while left:
@@ -559,14 +576,15 @@ def open_pairs(board):
     out = []
     for block in rpt.split("[unconnected_items]")[1:]:
         block = block.split("\n[")[0]
-        items = re.findall(r"@\(([\d.]+) mm, ([\d.]+) mm\): (\w+)[^\[]*\[([^\]]+)\][^\n]* on (\S+)", block)
+        # a through-hole pad's line names no layer: it reaches them all, so start on F.Cu
+        items = re.findall(r"@\(([\d.]+) mm, ([\d.]+) mm\): (\w+)[^\[]*\[([^\]]+)\][^\n]*?(?: on (\S+)[^\n]*)?$", block, re.M)
         if len(items) != 2:
             continue
         net = items[0][3]
         ends = []
         for x, y, kind, _n, layer in items:
             p = (float(x), float(y))
-            lid = board.GetLayerID(layer.rstrip(","))
+            lid = board.GetLayerID(layer.rstrip(",") or "F.Cu")
             if kind == "Track":
                 cands = [to(e) for t in board.GetTracks() if not isinstance(t, pcbnew.PCB_VIA)
                          and t.GetNetname() == net and t.GetLayer() == lid for e in (t.GetStart(), t.GetEnd())]
@@ -580,11 +598,26 @@ def open_pairs(board):
 
 def main():
     board = pcbnew.LoadBoard(M.PCB)
-    pairs = open_pairs(board)
+    pairs = [p for p in open_pairs(board) if p[1][0][0] != p[1][1][0]]    # zone-to-zone reports carry no real ends
+    # RRR_EXTRA="NET:x,y,LAYER:x,y,LAYER;...": connections DRC can't name (a pad stranded on a pour fragment)
+    for e in filter(None, os.environ.get("RRR_EXTRA", "").split(";")):
+        n, a, b = e.split(":")
+        ends = [((float(v[0]), float(v[1])), board.GetLayerID(v[2])) for v in (a.split(","), b.split(","))]
+        pairs.append((n, ends, float(os.environ.get("RRR_EXTRA_W", "0.25"))))
     W = World(board)
     print(f"{len(pairs)} open connections; {sum(it.rip for it in W.items)} rippable trace segments")
     closed = 0
+    # RRR_VIA_START="NET=x,y;...": start that net from its hand-placed escape via, on whichever layer works (a route
+    # can't add a via beside its own). Replaces the end nearest the via.
+    start = {k: tuple(map(float, v.split(","))) for k, v in
+             (e.split("=") for e in os.environ.get("RRR_VIA_START", "").split(";") if e)}
     for net, ((a, la), (b, lb)), w in sorted(pairs, key=lambda x: math.dist(x[1][0][0], x[1][1][0])):
+        if net in start:
+            v = start[net]
+            if math.dist(a, v) > math.dist(b, v):
+                b, lb = a, la
+            closed += any(W.connect(net, v, l, b, W.sig.index(lb), w) for l in range(W.L) if W.sig[l] != pcbnew.B_Cu)
+            continue
         closed += W.connect(net, a, W.sig.index(la), b, W.sig.index(lb), w)
     if closed:
         added, removed = W.apply()

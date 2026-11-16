@@ -54,7 +54,7 @@ If the engine starts during W1 (NEP or RT+ appears), the test offset is removed 
 | T12 | Enable paths, per switch (4 switches) | Each switch commanded with GPIO only, then ENDRV only | No coil current in either case | Stuck GPIO, stuck gate, AND-gate fault |
 | T13 | Coil switches, one at a time | Each high side and low side alone, then each pair | Coil current only when both switches of that coil are on; coil node voltages correct | Shorted switch (latent), open coil, open shunt |
 | T14 | **Relay blocking**, each relay alone | K1 energized alone with the test offset applied; then K2 alone | EPS-side readback **unchanged** (the de-energized relay must block) | Contact stuck on NO: the latent that matters most |
-| T15 | **Relay transfer + authority limit** | Both relays energized, DAC to +full scale, then −full scale, then a mid step | Offset at the EPS = commanded × k ± tolerance; **|Δ| at full scale ≤ Δmax + tolerance and ≥ Δmax − tolerance**; VT3 + VT6 sum unchanged | Drifted summer resistor (the hardware limit SM-05 itself), open contact, readback gain |
+| T15 | **Relay transfer + authority limit** | Both relays energized, DAC to +full scale, then −full scale, then a mid step | Offset at the EPS = commanded × k ± tolerance; **|Δ| at full scale ≤ Δmax + tolerance and ≥ Δmax − tolerance**; the two applied offsets equal within ε_diff (SDIF at VMID; rev 1.1) | Drifted summer resistor (the hardware limit SM-05 itself), open contact, readback gain |
 | T16 | **Release time** | With the offset applied, drop K1; time until EPS-side = sensor. Repeat for K2 | < 5 ms each | Shorted coil clamp (slow release), sticky contact |
 | T17 | Readback agreement | During T15, CH-A readback, CH-B readback and the new OVL pre-relay taps all measure the same offset | All three agree within tolerance | A readback that would mask a real fault |
 | T18 | Disengage loop at rest | NC coil-return loop must read closed, NO contact open | Complementary | Broken or shorted switch wiring |
@@ -83,7 +83,7 @@ This doubles as a sensible user step: the driver confirms they're ready, and pro
 
 | # | Monitor | Reaction |
 |---|---|---|
-| T40 | Both readbacks vs each channel's own expected offset, VT3 + VT6 sum | > ε for 5 ms → disengage |
+| T40 | Both readbacks vs each channel's own expected offset, and the VT6 − VT3 difference against the sensor's own (rev 1.1: in phase) | > ε for 5 ms → disengage |
 | T41 | OVL taps vs EPS-side: equal through closed contacts | Mismatch → disengage (contact resistance or bypass fault) |
 | T42 | Coil currents both present and in range | Drop or excess → disengage |
 | T43 | Q&A watchdogs, ESM / ERRORSTS, rail monitors | PMIC drops ENDRV by itself |

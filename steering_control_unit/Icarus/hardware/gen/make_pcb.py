@@ -57,7 +57,7 @@ CONFIGS = {
     "A": dict(W=100.0, H=100.0, strip=True, floaters=True, spread=True, stack="SGSS",
               top=[["entry", "pass", "inputs"], ["overlay", "supply"], ["guard"]],
               bottom=[["coil", "backup"], ["ch_a", "ch_b"], ["measure"]],
-              gaps=(0.4, 0.8, 1.0, 1.2), anchor_rot={"U15": 180}),
+              gaps=(0.3, 0.6, 0.8, 0.8), anchor_rot={"U15": 180}),   # rev 0.8: tight gaps to stay at 100 x 100
     # B: MCUs on top: decoupling and the oscillator next to the In1 plane, JTAG headers on top, MCU
     #    status LEDs right at their pins. Supplies, coils, backup, input conditioning, guard underneath.
     "B": dict(W=100.0, H=100.0, strip=True, floaters=True,
@@ -77,7 +77,10 @@ CONFIGS = {
               bottom=[["inputs"], ["supply", "ch_b"], ["guard"]],
               gaps=(0.4, 0.8, 1.0, 1.2)),
 }
-CONFIG = os.environ.get("ICARUS_CONFIG", "single")
+CONFIGS["S"] = dict(W=152.0, H=152.0, strip=True, floaters=True, spread=True, stack="SGSS", battery_edge=True,
+                    top=SIGNAL_FLOW, bottom=[], gaps=(0.4, 0.7, 0.9, 0.7), anchor_rot={"U15": 180})
+# S (rev 1.0): every part on top, 0805 passives on hand-solder pads, room for an iron. B.Cu carries only copper.
+CONFIG = os.environ.get("ICARUS_CONFIG", "S")
 CFG = dict(CONFIGS[CONFIG])
 for _side in ("top", "bottom"):                # quick experiments: ICARUS_TOP / ICARUS_BOTTOM = JSON column lists
     if os.environ.get("ICARUS_" + _side.upper()):
@@ -118,7 +121,8 @@ SIDE.update({r: "bottom" for col in CFG["bottom"] for r in col})
 TP_REGION = "tp" if "tp" in SIDE else None
 RULES = [   # (sheet, group prefix, region); first match wins
     ("power", "Input protection", "entry"), ("io", "CAN bus", "entry"),
-    ("relays", "Relays:", "pass"), ("relays", "Indicators", "pass"),
+    ("relays", "Relays:", "pass"), ("relays", "Indicators", "pass"), ("io", "Torque line", "pass"),
+    ("io", "Car-side", "inputs"), ("expansion", "Spare pins CH-A", "ch_a"), ("expansion", "Spare pins CH-B", "ch_b"),
     ("io", "Digital inputs", "inputs"), ("io", "Disengage", "inputs"), ("ch_b", "Driver indicator", "inputs"),
     ("test", "Test points: incoming", TP_REGION or "inputs"),
     ("power", "", "supply"),
@@ -126,7 +130,7 @@ RULES = [   # (sheet, group prefix, region); first match wins
     ("overlay", "", "overlay"), ("backup", "", "backup"), ("ch_a", "", "ch_a"), ("ch_b", "", "ch_b"),
     ("guard", "", "guard"), ("io", "Analog monitors", "measure"), ("test", "Test points: measured", TP_REGION or "measure"),
 ]
-CONN_X = 13.0 if CFG["strip"] else 9.5   # left edge strip: J1 (+ fuse holder and electrolytic in strip configs)
+CONN_X = 17.0 if CFG["strip"] else 9.5   # left edge strip: J1 (+ fuse holder and electrolytic in strip configs)
 TITLE_STRIP = 1.8                     # silk title strip at the top of each region
 REGIONS = {}                          # region -> (x0, y0, x1, y1), filled by regions()
 
@@ -151,18 +155,28 @@ def region_of(p):
 
 # Vehicle connector on the left edge, pin 1 at the top (found by symbol, not designator). In strip
 # configs the fuse holder sits above it (next to pin 1, VBAT_IN) and the hold-up electrolytic below.
-VEHICLE_J = next(p["ref"] for p in design.PARTS if p["lib"] == "Connector_Generic:Conn_01x20")
+VEHICLE_J = next(p["ref"] for p in design.PARTS if p["lib"] == "Connector_Generic:Conn_01x23")
 FUSE_HOLDER = next(p["ref"] for p in design.PARTS if p["fp"].startswith("Fuse:Fuseholder"))
 HOLDUP = next(p["ref"] for p in design.PARTS if p["fp"].startswith("Capacitor_THT"))
 STRIP = [(FUSE_HOLDER, 90), (VEHICLE_J, 0), (HOLDUP, 0)] if CFG["strip"] else []   # stacked top to bottom
+J1_Y = 36.0                           # pin 1; pins run down 28 mm, flange centred on J1_Y + 14
 FIXED = {r: None for r, _rot in STRIP} if STRIP else {VEHICLE_J: (3.6, round((H - 19 * 2.54) / 2, 2), 0)}
+# Battery connector on the left edge under the hold-up cap, opening outward (footprint +y is the mating side, so -90 deg
+# puts the opening at x = 0), with its PTC and reverse-cell FET beside it (docs/06 F27, F28).
+BATTERY_J = next(p["ref"] for p in design.PARTS if p["fp"].startswith("Connector_JST"))
+BATTERY_PTC = next(p["ref"] for p in design.PARTS if p["units"][1].get("1") == "BAT_P_IN" and p["ref"] != BATTERY_J)
+BATTERY_FET = next(p["ref"] for p in design.PARTS if p["lib"] == "Transistor_FET:Q_PMOS_GSD")
+if CFG.get("battery_edge"):
+    FIXED.update({BATTERY_J: (5.2, J1_Y + 57.5, 270), BATTERY_PTC: (13.3, J1_Y + 57.5, 270), BATTERY_FET: (13.3, J1_Y + 65.0, 90)})
 OVERFLOW = []
 MOUNT_HOLES = [(3.5, 3.5), (W - 3.5, 3.5), (3.5, H - 3.5), (W - 3.5, H - 3.5)]
 
-POWER = {"VBAT_P", "+5V0_A", "+5V0_B", "+5V0_A_SRC", "VBK5", "VLI", "COIL1_HI", "COIL2_HI"}
-HIGH_CURRENT = {"VBAT_IN", "VBAT_F", "VBAT_FP", "SW_A", "SW_B", "SWB", "BAT_P_IN"}
+POWER = {"VBAT_P", "VBAT_A", "VBAT_B", "+5V0_A", "+5V0_B", "+5V0_A_SRC", "VBK5", "VLI", "COIL1_HI", "COIL2_HI"}
+HIGH_CURRENT = {"VBAT_IN", "VBAT_F", "VBAT_FP", "SW_A", "SW_B", "SWB", "BAT_P_IN", "BAT_PF"}
 # Hand-fitted after reflow (THT or large): kept out of the assembly CPL
-HAND_SOLDERED_LIBS = ("Connector_PinHeader", "Capacitor_THT", "Fuse:Fuseholder", "Connector_JST",
+# Torque lines get extra clearance from everything else (creepage from VBAT and coil copper, HANDOFF release item)
+TORQUE = {"VT3_SNS", "VT3_EPS", "VT6_SNS", "VT6_EPS"}
+HAND_SOLDERED_LIBS = ("Connector_PinHeader", "Connector_TE-Connectivity", "Capacitor_THT", "Fuse:Fuseholder", "Connector_JST",
                       "TestPoint")
 
 
@@ -298,7 +312,8 @@ def rules(board):
     nc.SetClearance(mm(0.15))
     nc.SetViaDiameter(mm(0.5))
     nc.SetViaDrill(mm(0.25))
-    for name, width, nets, clr in (("Power", 0.3, POWER, 0.15), ("HighCurrent", 0.6, HIGH_CURRENT, 0.15)):
+    for name, width, nets, clr in (("Power", 0.4, POWER, 0.15), ("HighCurrent", 0.8, HIGH_CURRENT, 0.15),
+                                   ("Torque", 0.25, TORQUE, 0.3)):
         c = pcbnew.NETCLASS(name)
         c.SetTrackWidth(mm(width))
         c.SetClearance(mm(clr))
@@ -740,7 +755,7 @@ def place_floaters(fps, refs, parts, geo, gap, net_size, pads, ptypes):
             placer._fill(cl, [r for r in unit if r != anchor], parts, net_size)
         x0, y0, x1, y1 = cl.bbox()
         if parts[anchor]["lib"] == "Connector:TestPoint":
-            x1 += 5.6                                               # room for the net-name label
+            x1 += float(os.environ.get("ICARUS_TP_LABEL", "4.5"))   # room for the net-name label (6 letters at 0.8 mm)
         out = []
         for turned in ((False,) if parts[anchor]["lib"] == "Connector:TestPoint" else (False, True)):
             if turned:                                              # +90: (x, y) -> (y, -x), as pcbnew turns
@@ -753,6 +768,7 @@ def place_floaters(fps, refs, parts, geo, gap, net_size, pads, ptypes):
         return out
 
     placed = {}
+    missed = []
     order = sorted(units.values(), key=lambda u: (parts[u[0]]["lib"] == "Connector:TestPoint",
                                                   all(n == "GND" for r in u for n in geo[r].nets.values())))
     for unit in order:
@@ -767,9 +783,10 @@ def place_floaters(fps, refs, parts, geo, gap, net_size, pads, ptypes):
             _k, _n, anchor, attach_num, (tx, ty) = t
         best = None
         r = 0.0
+        variants = shape(unit, anchor)
         while r <= 50.0 and best is None:
             for dx, dy in placer._ring(round(r, 2)):
-                for rect, pos in shape(unit, anchor):
+                for rect, pos in variants:
                     ax, ay, arot = pos[anchor]
                     offs = (0.0, 0.0)
                     if attach_num:
@@ -784,13 +801,16 @@ def place_floaters(fps, refs, parts, geo, gap, net_size, pads, ptypes):
                     break
             r += 0.3
         if best is None:
-            raise SystemExit(f"no free top-side spot within 50 mm for {unit}")
+            missed.append(unit)
+            continue
         g, pos, ox, oy = best
         idx.add(g)
         for ref, (lx, ly, rot) in pos.items():
             fps[ref].SetOrientationDegrees(rot)
             fps[ref].SetPosition(pt(ox + lx, oy + ly))
             placed[ref] = (ox + lx, oy + ly)
+    if missed:
+        raise SystemExit(f"no free top-side spot within 50 mm for {len(missed)} of {len(order)} units: {missed}")
     dist = []
     for unit in order:
         t = target(unit)
@@ -877,18 +897,21 @@ def place():
                          [tp_block(v, fps, g) for g, v in tps.items()]
         print(f"{region:8s} {len(clusters):2d} clusters, {sum(len(c.pos) for c in clusters):3d} parts"
               + (f", {sum(len(v) for v in tps.values())} test pads" if tps else ""))
-    if STRIP:                                     # THT parts stacked in the edge strip, centred, clear of the M3 holes
-        y = 7.6
-        for ref, rot in STRIP:
+    if STRIP:                                     # THT parts in the left edge strip
+        # J1: mating face out past the left edge. Footprint +y is the mating direction, and its PCB-edge line is
+        # y = 13.55, so at -90 deg that line lands on x = 0 and the shroud overhangs. Pin 1 at the top.
+        fp = fps[VEHICLE_J]
+        fp.SetOrientationDegrees(270)
+        fp.SetPosition(pt(13.55, J1_Y))
+        # Fuse holder above J1 (pin 1 = VBAT_IN) and the hold-up cap below, both clear of J1's courtyard: its
+        # mounting ears reach y = J1_Y - 9.3 and J1_Y + 37.3 at x up to 13.55 - 2.3, and its M3 holes sit there
+        for ref, rot, yc, dx in ((FUSE_HOLDER, 90, J1_Y - 17.7, 0.0), (HOLDUP, 0, J1_Y + 28 + 16.5, 0.7)):
             fp = fps[ref]
             fp.SetOrientationDegrees(rot)
             fp.SetPosition(pt(0, 0))
             fp.BuildCourtyardCaches()
             c0, c1, c2, c3 = courtyard(fp)
-            fp.SetPosition(pt(CONN_X / 2 - 0.5 - (c0 + c2) / 2, y - c1))
-            y += c3 - c1 + 1.0
-        if y - 1.0 > H - 7.4:
-            raise SystemExit(f"edge strip needs {y - 1.0:.1f} mm, has {H - 7.4:.1f}")
+            fp.SetPosition(pt(CONN_X - 0.3 - c2 + dx, yc - (c1 + c3) / 2))
     regions(blocks)
     # The side WITHOUT through-hole thermal vias packs first. Then the via side packs, and only its
     # via-carrying clusters (coil drive, boost) must land their via patches clear of the first side's
@@ -958,6 +981,8 @@ def place():
     ds.m_TentViasFront = ds.m_TentViasBack = True   # silk may cross vias; no bare via copper
     placed = silk.apply(board, OX, OY, W, H, REGIONS, TITLE_STRIP, VEHICLE_J, SIDE, not CFG.get("floaters"))
     print(f"silk: {placed['front']} front, {placed['back']} back texts; {placed['skipped']} didn't fit")
+    if CFG.get("battery_edge"):                   # pack wiring, top to bottom, under the connector
+        text(board, "LiPo: + / - / NTC", 5.6, J1_Y + 64.4, 0.8, pcbnew.F_SilkS, 0.15)
     print("inner-layer keep-outs over through-hole via pads:", via_keepouts(board))
     board.SetFileName(PCB)
     pcbnew.SaveBoard(PCB, board)
@@ -1575,7 +1600,7 @@ def fanout_gnd(radius_max=3.0, via_d=0.5, drill=0.25, stub_w=0.25, clr=0.18, boa
     stitched = 0
     gnd_vias = [to(t.GetPosition()) for t in board.GetTracks() if isinstance(t, pcbnew.PCB_VIA) and t.GetNetname() == "GND"]
     for z in board.Zones():
-        if z.GetIsRuleArea() or z.GetNetname() != "GND" or z.GetLayer() not in (pcbnew.F_Cu, pcbnew.B_Cu):
+        if z.GetIsRuleArea() or z.GetNetname() != "GND" or z.GetLayer() not in (pcbnew.F_Cu, pcbnew.B_Cu, pcbnew.In2_Cu):
             continue
         polys = z.GetFilledPolysList(z.GetLayer())
         frags = []

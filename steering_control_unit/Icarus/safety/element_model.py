@@ -27,8 +27,8 @@ KEY_CYCLE_HOURS = 2           # interval between key-on tests (proof test, guard
 # kind "detect": detects a direct fault and reaches pass-through within the fault-reaction time
 # kind "latent": test that finds a latent fault before it can combine with a second one
 SM = {
-    "SM-08A": ("CH-A readback: EPS-side minus sensor-side vs commanded Delta, sum check", 0.99, "detect"),
-    "SM-08B": ("CH-B readback via its own buffers and diff amps (D3, D6, sum)", 0.99, "detect"),
+    "SM-08A": ("CH-A readback: EPS-side minus sensor-side vs commanded Delta on each line, plus the VT6 - VT3 difference check (in phase, rev 1.1)", 0.99, "detect"),
+    "SM-08B": ("CH-B readback via its own buffers and diff amps (D3, D6, SDIF difference)", 0.99, "detect"),
     "SM-15": ("CH-C analog guard: window comparators, latched, cuts coil return", 0.99, "detect"),
     "SW-04": ("CH-B independently checks the CAN command against CH-A's Delta over the CRC-protected UART link "
               "(rev 0.7; FSI before)", 0.99, "detect"),
@@ -41,7 +41,7 @@ SM = {
               "CH-C catches a wrong CH-A command in hardware", 0.90, "detect"),
     "SM-24": ("Boost OV cutoff: TPS3702 on VBK5 + inverter FET disable both LM66100 ideal diodes", 0.90, "detect"),
     "SM-09": ("Key-on relay proof-test: each relay alone, both contacts, by readback", 0.99, "latent"),
-    "SM-17": ("Key-on guard self-test (rev 0.3): GUARD_TEST collapses the ladder (D3/D6/sum high windows), "
+    "SM-17": ("Key-on guard self-test (rev 0.3): GUARD_TEST collapses the ladder (D3/D6/SDIF high windows), "
               "GTEST_LO lifts it (low windows); every comparator exercised, trip + GNODE read back, 2oo2 clear",
               0.99, "latent"),
     "SM-21": ("Key-on supervisor test (R5): SUPTEST pulls the TPS3702 SENSE to 2.5 V, SUP_OK must drop. "
@@ -64,6 +64,10 @@ def FM(name, share, effect, sms=(), defeats=(), note=""):
 # --- elements -----------------------------------------------------------------
 # select: list of (sheet, group prefix) from design.py; libs_only / libs_skip filter by symbol lib id
 ELEMENTS = [
+    dict(id="E21", name="Torque-line ESD diodes (rev 0.8, series pairs)", ch="shared", select=[("io", "Torque line")],
+         fms=[FM("One diode short or open: its series partner still isolates the line", 0.85, "safe"),
+              FM("Both diodes of a pair leak: one torque line shifts", 0.15, "direct", ["SM-08A", "SM-08B", "SM-15"],
+                 note="The SDIF difference check sees a one-line shift (so does the EPS's own VT3/VT6 plausibility, not credited); docs/06 F18")]),
     dict(id="E01", name="Input protection (shared)", ch="shared", select=[("power", "Input protection")],
          fms=[FM("Open / fuse blown / FET open: no power", 0.6, "safe", note="Pass-through (SM-01)"),
               FM("TVS or FET short: fuse blows", 0.3, "safe"),
@@ -108,12 +112,16 @@ ELEMENTS = [
               FM("Watchdog / gate fails to drop the enable", 0.3, "latent", ["SM-03L"], defeats=["SM-03"]),
               FM("Spurious disable", 0.4, "safe"),
               FM("Other", 0.1, "safe")]),
-    dict(id="E08", name="Overlay analog path (Delta, inverter, summers)", ch="A",
-         select=[("overlay", "Reference"), ("overlay", "Resistor-weighted summers")],
-         fms=[FM("Overlay wrong or beyond Delta_max at the EPS (op-amp rail, resistor open, attenuator open)",
-                 0.5, "direct", ["SM-08A", "SM-08B", "SM-15"],
-                 note="Rev 0.3: the summer ratios bound any upstream op-amp fault to 0.37 V; only the summer "
-                      "op-amp itself or its feedback resistor can exceed Delta_max"),
+    dict(id="E08", name="Overlay analog path: shared 3.3 V command stage, VT3 package, VT6 package (rev 1.1)", ch="A",
+         select=[("overlay", "Reference"), ("overlay", "VT3 line"), ("overlay", "VT6 line")],
+         fms=[FM("Both lines shift the same way: railed VMID / DCMD / DCMD_HALF buffer or a shorted SM-23 switch, "
+                 "bounded to Delta_max by the 3.3 V command stage (R2)", 0.2, "direct", ["SM-08A", "SM-08B", "SM-15"],
+                 note="In phase (docs/14 R1) a same-direction shift is a steering command the EPS can't tell from the "
+                      "driver. Bounded to 0.18 V at zero command, 0.36 V only with a full command at the same time"),
+              FM("One line shifts alone: line-package op-amp rail, summer resistor open, tap open", 0.3, "direct",
+                 ["SM-08A", "SM-08B", "SM-15"],
+                 note="R1: the packages are split per line, so this is the only single-package failure. The EPS also "
+                      "reads it as a VT3/VT6 mismatch (DTC 11/15/16), which is not credited here"),
               FM("Overlay lost / stuck at raw sensor", 0.2, "safe", note="SG4: detected by readback"),
               FM("No effect", 0.3, "safe")]),
     dict(id="E09", name="CH-A readback taps and scaling", ch="A", select=[("overlay", "EPS-side readback")],
@@ -126,7 +134,7 @@ ELEMENTS = [
          fms=[FM("Guard cannot trip", 0.4, "latent", ["SM-17"], defeats=["SM-15"]),
               FM("Spurious trip", 0.4, "safe"),
               FM("Other", 0.2, "safe")]),
-    dict(id="E19", name="Expected-Delta reference (CH-B DAC -> REF3/REF6, R2)", ch="B",
+    dict(id="E19", name="Expected-Delta reference (CH-B PWM -> REF3, R2; the REF6 inverter went in rev 1.1)", ch="B",
          select=[("guard", "Expected-Delta reference")],
          fms=[FM("Reference wrong: guard false-trips", 0.5, "safe"),
               FM("Reference follows a wrong CH-A Delta (masks it)", 0.1, "latent", ["SW-04L"], defeats=["SM-20"],
@@ -143,7 +151,7 @@ ELEMENTS = [
               FM("Backup absent / cell low / charger fault", 0.6, "safe", note="Normal 12 V operation continues"),
               FM("Ideal diode short: buck and boost tied", 0.05, "safe", note="Rails stay in window; latent loss of ORing"),
               FM("Other", 0.27, "safe")]),
-    dict(id="E21", name="Speed stage + authority switch (SM-23)", ch="C/A",
+    dict(id="E22", name="Speed stage + authority switch (SM-23)", ch="C/A",
          select=[("guard", "Speed stage"), ("overlay", "Speed-dependent")],
          fms=[FM("Fails to assert HALF above v_switch (stuck FULL)", 0.3, "latent", ["SW-04L"],
                  note="Both MCUs read SPDHI and compare it with their own VSP/CAN speed every cycle"),
@@ -188,7 +196,13 @@ ELEMENTS = [
          fms=[FM("Monitor wrong", 0.4, "latent", ["SW-04L"]), FM("Other", 0.6, "safe")]),
 ]
 
-# Connector: adjacent-pin shorts are modelled per pair from the J1 pin order in design.py.
+# Connector: adjacent-pin shorts are modelled per pair from the J1 pin order in design.py and the AMPSEAL's 3 rows
+# (footprint pad positions: 1-8 at y 0, 9-15 at y 4 offset by 2 mm, 16-23 at y 8; 4 mm pitch).
+J1_ROWS = (list(range(1, 9)), list(range(9, 16)), list(range(16, 24)))
+J1_NEIGHBOURS = sorted(
+    {(a, a + 1) for row in J1_ROWS for a in row[:-1]}
+    | {(J1_ROWS[0][i], J1_ROWS[1][i]) for i in range(7)} | {(J1_ROWS[0][i + 1], J1_ROWS[1][i]) for i in range(7)}
+    | {(J1_ROWS[1][i], J1_ROWS[2][i]) for i in range(7)} | {(J1_ROWS[1][i], J1_ROWS[2][i + 1]) for i in range(7)})
 CONNECTOR_PIN_FIT = 0.3           # per pin, open
 CONNECTOR_PAIR_SHORT_FIT = 0.1    # per adjacent pair, short (contamination, crimp whisker)
 VT_LINES = {"VT3_SNS", "VT6_SNS", "VT3_EPS", "VT6_EPS"}

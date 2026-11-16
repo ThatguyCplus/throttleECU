@@ -25,18 +25,20 @@ def fit(p):
     table = {"Device:R": 0.2, "Device:C_Polarized": 5, "Device:L": 0.5, "Device:FerriteBead_Small": 0.2,
              "Device:Fuse": 1, "Jumper:SolderJumper_2_Open": 0.1, "Connector:TestPoint": 0.05, "Device:LED": 1, "Device:D_Schottky": 0.5,
              "Diode:1N4148WS": 0.5, "Diode:BAS21": 0.5, "Diode:BZX84Cxx": 1, "Device:D_Zener": 2,
-             "Power_Protection:NUP2105L": 1, "Transistor_FET:Q_NMOS_GSD": 2, "icarus:SQJ147ELP": 5,
+             "Power_Protection:NUP2105L": 1, "Transistor_FET:Q_NMOS_GSD": 2, "Transistor_FET:Q_PMOS_GSD": 2, "icarus:SQJ147ELP": 5,
              "Amplifier_Operational:TLV9064": 8, "Comparator:LM339": 6, "74xGxx:74LVC1G11": 2, "74xGxx:74LVC1G08": 2,
              "74xGxx:74AUC1G74": 3, "Power_Supervisor:TPS3702": 5, "icarus:TPS3850": 5,
-             "Regulator_Linear:TPS7B8133DRV": 8, "icarus:LMR38020": 15, "icarus:F280049C": 100,
+             "icarus:TPS7B8233_DGN": 8, "icarus:LMR38020": 15, "icarus:F280049C": 100,
              "icarus:TCAN3404": 10, "icarus:TPS1H100": 10, "icarus:SIT2024B": 5, "Relay:G6K-2": 20,
              "Connector:Conn_ARM_JTAG_SWD_10": 1, "Connector_Generic:Conn_01x03": 1,
-             "Device:Polyfuse": 2, "Battery_Management:MCP73833-xxx-MF": 10, "Regulator_Switching:TPS61092": 15,
+             "Device:Polyfuse": 2, "Battery_Management:MCP73833-xxx-UN": 10, "icarus:TPS61032": 15,
              "Power_Management:LM66100DCK": 5, "Analog_Switch:TS5A3159DBV": 3, "74xGxx:74LVC1G123": 3,
              "Device:Thermistor_NTC": 1, "Connector_Generic:Conn_01x02": 1,
-             "icarus:TMS570LS0432": 100, "icarus:TLV73312_DRV": 8, "Device:Crystal_GND24": 5,   # rev 0.7 CH-B
-             "Connector_Generic:Conn_02x10_Odd_Even": 1}
-    if lib == "Connector_Generic:Conn_01x20":
+             "icarus:TMS570LS0432": 100, "icarus:TLV73312_DBV": 8, "Device:Crystal_GND24": 5,   # rev 0.7 CH-B
+             "Connector_Generic:Conn_02x10_Odd_Even": 1, "Connector_Generic:Conn_02x11_Odd_Even": 1,
+             "icarus:SQJ486EP": 5, "Power_Management:LM74700": 5,
+             "Device:D_TVS": 2}                             # rev 0.8
+    if lib == "Connector_Generic:Conn_01x23":
         return 0.0                                  # modelled per pin / pair below
     return table[lib]
 
@@ -68,19 +70,20 @@ for el in M.ELEMENTS:
     el["parts"] = refs
     el["fit"] = sum(fit(p) for p in refs)
     assert abs(sum(f["share"] for f in el["fms"]) - 1) < 1e-6, el["id"]
-rest = [p for p in design.PARTS if p["ref"] not in assigned and p["lib"] != "Connector_Generic:Conn_01x20"]
-M.ELEMENTS.append(dict(id="E99", name="Not SG1-relevant (debug headers, LEDs, FSI series R, CAN STB, indicator)",
+rest = [p for p in design.PARTS if p["ref"] not in assigned and p["lib"] != "Connector_Generic:Conn_01x23"]
+M.ELEMENTS.append(dict(id="E99", name="Not SG1-relevant (debug and spare headers, LEDs, FSI series R, CAN STB, "
+                                      "indicator, car-side pin protection)",
                        ch="-", parts=rest, fit=sum(fit(p) for p in rest),
                        fms=[M.FM("All modes", 1.0, "safe")]))
 
 # connector element, built from the J1 pin order
-j1 = next(p for p in design.PARTS if p["lib"] == "Connector_Generic:Conn_01x20")
+j1 = next(p for p in design.PARTS if p["lib"] == "Connector_Generic:Conn_01x23")
 pins = j1["units"][1]
 order = [pins[str(i)] for i in range(1, len(pins) + 1)]
 pairs = []
-for i in range(len(order) - 1):
-    eff, why = M.classify_pair(order[i], order[i + 1])
-    pairs.append((i + 1, i + 2, order[i], order[i + 1], eff, why))
+for a, b in M.J1_NEIGHBOURS:
+    eff, why = M.classify_pair(pins[str(a)], pins[str(b)])
+    pairs.append((a, b, pins[str(a)], pins[str(b)], eff, why))
 n_direct_pairs = sum(1 for p in pairs if p[4] == "direct")
 conn_fit = M.CONNECTOR_PIN_FIT * len(order) + M.CONNECTOR_PAIR_SHORT_FIT * len(pairs)
 conn_fms = [M.FM("Pin open", M.CONNECTOR_PIN_FIT * len(order) / conn_fit, "safe", note="Floating input: EPS DTC (SG3)")]

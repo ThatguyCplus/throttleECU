@@ -16,6 +16,20 @@ kicad-cli sch export pdf -o doc/icarus_schematic.pdf icarus.kicad_sch
 
 Don't hand-edit the `.kicad_sch` files; the next build overwrites them.
 
+## Rev 1.1 changes: in-phase overlay (2026-11-16, docs/14 CR-01, docs/06 R9)
+
+The bench captures of 2026-11-15 showed VT3 and VT6 move **together**, not opposite ways. Both EPS lines now get the same +Δ.
+
+| Change | Where |
+|---|---|
+| VT6 summer wired like the VT3 one (two nets swapped on two resistors): OVL6 = RAW6 + k(DCMD − VMID) | `overlay` |
+| One op-amp package per torque line (R1): U21 = VT3 tap buffer, summer, EPS buffer; U22 = VT6. U19 = the shared command stage | `overlay` |
+| Shared command stage (VMID, DCMD, DCMD_HALF buffers, the TS5A3159 switch U20) on **+3V3_A** (R2): a railed buffer or a shorted switch gives ±0.18 V on both lines, not 0.37 V | `overlay` |
+| Guard: D6 uses REF3 (the same expected Δ); the REF6 inverter (R101, R102, U24 unit 2) is gone; the sum check is now **SDIF** = (EPS3 − RAW3) − (EPS6 − RAW6) + VMID, same ±0.10 V window (TBD-DATA, docs/14 phase 5) | `guard` |
+| Overlay designators re-ordered within the sheet (R54–R91, C72–C83, U19–U22); nothing after the overlay sheet moved (R101/R102 retired) | `design.py` |
+
+539 parts, 332 nets. ERC 0 / 0. Netlist parity (`gen/check_netlist.py`): 332 / 332. FMEDA: SPFM 99.99 %, LFM 98.96 %, PMHF 0.093 FIT (placeholder rates). The PCB is re-placed from this netlist (config S, 152 × 152 mm), not routed. Δmax, the summer values and the layout wait for docs/14 gates G2 and G3.
+
 ## Status (2026-11-02)
 
 | Check | Result |
@@ -33,7 +47,7 @@ Don't hand-edit the `.kicad_sch` files; the next build overwrites them.
 | `power` | Fuse, reverse-battery P-FET, TVS and hold-up. Then **two independent chains**, each LMR38020-Q1 5 V → TPS7B8133-Q1 3.3 V → TPS3702-Q1 5 V window |
 | `ch_a` | Control F280049CPZQR, TPS3850-Q1 window watchdog, enable AND gate (GPIO · ERRORSTS · SUP_OK), TCAN3404-Q1, SiT2024B clock, JTAG, UART, LED |
 | `ch_b` | Monitor F280049CPZQR (INTOSC), the same supervision, a PWM charge-pump dynamic enable, and the driver-indicator output |
-| `overlay` | CH-A analog: 1 MΩ buffered taps, DAC RC slew limit, the Δ authority attenuator (k = 0.109 → ±0.18 V, TBD-DATA), VT6 inverter, summers, readback scaling |
+| `overlay` | CH-A analog (rev 1.1): shared command stage on +3V3_A (VMID, DAC slew RC, DCMD, SM-23 half-amplitude switch), then one TLV9064 per torque line: 1 MΩ tap buffer, summer OVL = RAW + k(DCMD − VMID) with k = 0.110 → ±0.18 V (TBD-DATA), EPS-side readback buffer. Both lines get the same +Δ |
 | `guard` | CH-C: buffers, difference amps (D3, D6, sum), window ladder, TLV1704-Q1 comparators, 74LVC1G74 trip latch, self-test and reset FETs |
 | `relays` | Two TPS1H100-Q1 high sides, cascaded G6K-2 relays K1/K2, Zener fast-release clamps, CH-B low-side FETs, CH-C guard FET, coil readback |
 | `io` | 20-pin vehicle connector (placeholder), CAN ESD and split termination, a separate per-channel divider for every input, VBAT/5V/Vcc2/ground-offset monitors |
@@ -175,7 +189,7 @@ Every pin comes from the datasheet (SPNS186C Tables 4-1 to 4-16); the generator 
 |---|---|
 | **IN** (vehicle inputs cluster) | VBAT, IG1, VT3/VT6 sensor, VSP, NEP, CAN H/L |
 | **OUT** (coil cluster) | VT3/VT6 EPS, OVL3/6, DCMD, K1/K2 high side, GNODE, IND |
-| **MEASURE** | 5V0 A/B, 3V3 A/B, VMID A/B, REF3, D3, D6, SSUM, GTRIP, SPEED_HI_N, VSPF, EN_A_HW, GATE_B, SUP_OK A/B |
+| **MEASURE** | 5V0 A/B, 3V3 A/B, VMID A/B, REF3, D3, D6, SDIF, GTRIP, SPEED_HI_N, VSPF, EN_A_HW, GATE_B, SUP_OK A/B |
 
 Don't probe VT3/VT6 while driving (`../docs/06_SAFETY_ELEMENT.md` F15).
 

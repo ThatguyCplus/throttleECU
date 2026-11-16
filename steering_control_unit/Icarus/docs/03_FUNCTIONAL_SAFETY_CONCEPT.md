@@ -43,10 +43,10 @@ The "→" column shows which channel or element carries each requirement:
 |---|---|---|---|---|
 | FSR-01 | With no power, a reset, or either enable missing, the EPS shall receive the unaltered torque-sensor signals. | 1, 2 | D | HW |
 | FSR-02 | The injected offset shall never exceed Δmax (hardware-set, TBD-DATA), even with both MCUs failed at full DAC output. | 1 | D | HW |
-| FSR-03 | The offset applied to VT3 and VT6 shall be antisymmetric (VT3 +Δ, VT6 −Δ) within ±ε. | 1, 3 | D | A, B |
+| FSR-03 | The offsets applied to VT3 and VT6 shall be **equal** (both +Δ) within ±ε_diff (provisional 15 mV, to be set below the EPS's own mismatch threshold once measured; docs/14 R5). *Rev 1.1: was antisymmetric; VT3/VT6 move in phase (CR-01).* | 1, 3 | D | A, B |
 | FSR-04 | The measured EPS-side offset shall match the commanded offset within ±ε; otherwise pass-through within 20 ms. | 1 | D | A, B |
 | FSR-05 | The overlay slew rate shall be ≤ dΔ/dt max (hardware RC and software limit). | 1, 5 | D/B | HW, A, B |
-| FSR-06 | Driver torque (sensor-side VT3−VT6) above T_override, or the disengage switch, shall start ramp-out within 20 ms and reach pass-through within 200 ms. | 2 | D | A, B |
+| FSR-06 | Driver torque (sensor-side mean of VT3 and VT6 against a stored, key-on-checked zero; docs/14 R3) above T_override, or the disengage switch, shall start ramp-out within 20 ms and reach pass-through within 200 ms. | 2 | D | A, B |
 | FSR-07 | Only commands that pass E2E protection shall be acted on: CRC, rolling counter, timeout ≤ 50 ms, and range check. | 1 | D | A, B |
 | FSR-08 | Engagement shall be refused outside the operating envelope (speed window from VSP *and* CAN, EPS lamp off, RT+ on, Vcc2 in range, ignition on). | 1 | D | A, B |
 | FSR-09 | CH-A and CH-B shall check each other's liveness and state over a protected link. Disagreement for > 10 ms → pass-through. | 1 | D | A, B |

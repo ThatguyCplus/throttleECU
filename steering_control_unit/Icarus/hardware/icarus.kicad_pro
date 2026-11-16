@@ -285,7 +285,7 @@
         "pcb_color": "rgba(0, 0, 0, 0.000)",
         "priority": -1,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
-        "track_width": 0.6,
+        "track_width": 0.8,
         "tuning_profile": "",
         "via_diameter": 0.6,
         "via_drill": 0.3,
@@ -304,7 +304,26 @@
         "pcb_color": "rgba(0, 0, 0, 0.000)",
         "priority": -1,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
-        "track_width": 0.3,
+        "track_width": 0.4,
+        "tuning_profile": "",
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.3,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Torque",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": -1,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.25,
         "tuning_profile": "",
         "via_diameter": 0.6,
         "via_drill": 0.3,
@@ -319,15 +338,7 @@
     "netclass_patterns": [
       {
         "netclass": "Power",
-        "pattern": "*COIL2_HI"
-      },
-      {
-        "netclass": "Power",
         "pattern": "*+5V0_A"
-      },
-      {
-        "netclass": "Power",
-        "pattern": "*+5V0_B"
       },
       {
         "netclass": "Power",
@@ -335,7 +346,19 @@
       },
       {
         "netclass": "Power",
+        "pattern": "*+5V0_B"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "*VBAT_A"
+      },
+      {
+        "netclass": "Power",
         "pattern": "*COIL1_HI"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "*VBAT_B"
       },
       {
         "netclass": "Power",
@@ -343,11 +366,27 @@
       },
       {
         "netclass": "Power",
-        "pattern": "*+5V0_A_SRC"
+        "pattern": "*COIL2_HI"
       },
       {
         "netclass": "Power",
         "pattern": "*VBK5"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "*+5V0_A_SRC"
+      },
+      {
+        "netclass": "HighCurrent",
+        "pattern": "*SWB"
+      },
+      {
+        "netclass": "HighCurrent",
+        "pattern": "*BAT_P_IN"
+      },
+      {
+        "netclass": "HighCurrent",
+        "pattern": "*VBAT_F"
       },
       {
         "netclass": "HighCurrent",
@@ -355,7 +394,11 @@
       },
       {
         "netclass": "HighCurrent",
-        "pattern": "*VBAT_F"
+        "pattern": "*SW_A"
+      },
+      {
+        "netclass": "HighCurrent",
+        "pattern": "*BAT_PF"
       },
       {
         "netclass": "HighCurrent",
@@ -366,16 +409,20 @@
         "pattern": "*SW_B"
       },
       {
-        "netclass": "HighCurrent",
-        "pattern": "*SWB"
+        "netclass": "Torque",
+        "pattern": "*VT6_SNS"
       },
       {
-        "netclass": "HighCurrent",
-        "pattern": "*SW_A"
+        "netclass": "Torque",
+        "pattern": "*VT3_SNS"
       },
       {
-        "netclass": "HighCurrent",
-        "pattern": "*BAT_P_IN"
+        "netclass": "Torque",
+        "pattern": "*VT6_EPS"
+      },
+      {
+        "netclass": "Torque",
+        "pattern": "*VT3_EPS"
       }
     ]
   },
@@ -393,13 +440,7 @@
     "bus_aliases": {},
     "legacy_lib_dir": "",
     "legacy_lib_list": [],
-    "top_level_sheets": [
-      {
-        "filename": "icarus.kicad_sch",
-        "name": "icarus",
-        "uuid": "00000000-0000-0000-0000-000000000000"
-      }
-    ]
+    "top_level_sheets": []
   },
   "sheets": [],
   "text_variables": {},

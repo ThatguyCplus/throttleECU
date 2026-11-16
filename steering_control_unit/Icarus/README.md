@@ -16,7 +16,7 @@ Icarus adds a **bounded, double-monitored steering torque** by intercepting the 
 - **Two cascaded relays.** The overlay reaches the EPS only if both are energized. Each coil needs a high side from one MCU and a low side from the other.
 - **No shared regulators.** Each channel has its own buck, LDO, supervisor and window watchdog.
 - **Authority limited by resistors.** The largest torque offset is fixed in analog hardware, so software can't exceed it.
-- **Antisymmetric offset by circuit.** One DAC plus a hardware inverter keeps the EPS's VT3/VT6 average check satisfied. That check's DTCs latch until erased.
+- **One offset, both lines, by circuit.** VT3 and VT6 move in phase (measured 2026-11-15), so one DAC feeds two identical summers, one op-amp package per line, and the readbacks check that the two offsets stay equal. The EPS's VT3/VT6 plausibility DTCs latch until erased.
 
 ## Documents
 
@@ -57,7 +57,7 @@ Icarus/
 
 ## Next steps
 
-1. **Measure the TBD-DATA values with the logger:** VT3/VT6 against driver torque, the antisymmetry check (A1), and the relay-gap tolerance (A2).
+1. **Measure the TBD-DATA values on the bench** (docs/14 §4): volts per N·m, the assist curve at road speed, the EPS mismatch limits, and the relay-gap tolerance (A2). A1 is settled: in phase.
 2. **Freeze Δmax, the relay part and the interception harness**, then draw the schematic in `hardware/`.
 3. **Run the FMEDA** (SPFM/LFM/PMHF) on the schematic and iterate the safety mechanisms.
 4. **Write the firmware** for both channels, then run the HIL bench, then do vehicle tests on private ground.

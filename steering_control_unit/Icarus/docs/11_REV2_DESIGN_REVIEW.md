@@ -106,7 +106,7 @@ One $7.20 part per channel replaces a buck, an LDO, two window supervisors, a wi
 | **Two cascaded relays K1, K2** | The FMEDA says a single relay gives the same PMHF (0.580 vs 0.580 FIT, §5.4). They stay for a reason the metric doesn't capture. The relay is the **only** element every reaction ends at, and it is shared, so it can't be decomposed (ISO 26262-9 §5). Its stuck-contact rate is the least certain number in the model. A second relay from a **different vendor** makes the final barrier fault-tolerant against that uncertainty | About $4.50 and 6 parts. **This is the one place redundancy is kept on judgement, not numbers;** dropping K2 is a valid choice if cost matters more |
 | **Cross-driven coils** (each coil needs both channels) | 1oo2 stop with 2oo2 go, per relay. Any channel can kill both relays | 4 FETs + 4 gates |
 | **Resistor-bounded authority (SM-05)** | The software-free layer: no firmware fault in either MCU can exceed 0.18 V (0.37 V with a railed op-amp) | 0.1 % thin-film resistors |
-| **Both readbacks + VT3+VT6 sum check (SM-08A/B)** | They give most of the detection coverage | — |
+| **Both readbacks + the VT6 − VT3 difference check (SM-08A/B)** (rev 1.1: the sum check became a difference check, docs/14) | They give most of the detection coverage | — |
 | **Series ESD pairs, 100 kΩ bypass, hold caps, 1 MΩ taps** | Each closes a named finding (F18, F4, SM-11, SM-10) | Few cents each |
 | **Two CAN transceivers** | CH-B has to receive the planner command itself, not through CH-A, or the monitor isn't independent | $1.05 each |
 | **Indicator LEDs** (user preference) | Kept, but cut from 22 to about 12 (rails, PMIC fault, ENDRV, relay, CAN, heartbeat per channel). Rules from F14 still apply: never on a safety net in a way that can energise or hold a coil | AEC-Q102 ROHM CSL0902 at $0.65 |
@@ -223,7 +223,7 @@ Approximate change in the per-board BOM, from DigiKey unit prices at quantity 1:
 | C4 | ~~ERRORSTS polarity~~ **Resolved:** F28004x ERRORSTS is active low (fixed, needs a pull-down), same as TMS570 nERROR, so both PMICs run the ESM in TMS570 mode with no inverter (doc 13) | — | — |
 | C5 | F23 boot pins: keep GPIO24/GPIO32 boot-mode safe in the new pin map, so OTP isn't needed | Bring-up | Schematic |
 | C6 | Safety plan, HSI spec, tool-confidence notes for the analysis scripts | Compliance | User + review |
-| C7 | Rev 1.0 model bug: two elements both use id **E21** (ESD pairs and the speed stage) in `element_model.py`. It doesn't change the metrics, but the element table is ambiguous. Moot once the rev 2.0 model replaces it | Docs | Next model edit |
+| C7 | ~~Rev 1.0 model bug: two elements both use id **E21**~~ **Fixed in rev 1.1:** the speed stage is E22 | — | — |
 | C8 | Self-test plan and added safety functions M1–M10: see `12_SELF_TEST.md` | Schematic, firmware | — |
 
 ## Sources

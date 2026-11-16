@@ -13,7 +13,7 @@ Icarus lets an external planner (lane keeping / automated steering, issued over 
 | ID | Function | Notes |
 |---|---|---|
 | F1 | **Pass-through.** The OEM torque sensor connects directly to the EPS. | Default and safe state; hardware NC relay contacts, no power needed |
-| F2 | **Torque overlay.** EPS inputs = sensor signals + antisymmetric offset ±Δ. | Δ is commanded over CAN, limited in software *and* by analog hardware |
+| F2 | **Torque overlay.** EPS inputs = sensor signals + the **same** offset Δ on VT3 and VT6 (in phase; rev 1.1, docs/14 CR-01). | Δ is commanded over CAN, limited in software *and* by analog hardware |
 | F3 | **Driver override.** Release when driver torque > threshold, or on the disengage switch. | Ramps out, then pass-through |
 | F4 | **Monitoring.** Two independent channels check commands, signals, EPS state, speed and each other. | Either channel can force F1 |
 | F5 | **Status reporting** on CAN, plus a driver indicator output. | Engaged / available / fault |
@@ -38,7 +38,7 @@ Not in scope: driving the EPS motor, changing the EPS ECU firmware, and the plan
 
 | Interface | Signal | Level / type | Direction | Source |
 |---|---|---|---|---|
-| I1 | VT3, VT6 (sensor side) | about 1.5–3.5 V analog, moving opposite ways around about 2.5 V (to verify) | In | Torque sensor |
+| I1 | VT3, VT6 (sensor side) | 1.2–3.8 V analog, **in phase** (same gain, VT6 about 10–20 mV above VT3), rest about 2.55 V, assist-curve centre 2.505 V; measured 2026-11-15 | In | Torque sensor |
 | I2 | VT3, VT6 (EPS side) | Same range | Out | Icarus → EPS ECU B10/B8 |
 | I3 | Vcc1 (12 V class), Vcc2 (5 V), T/S GND, SG | Pass-through only; Icarus senses Vcc2 | Through | EPS ECU |
 | I4 | WLP (lamp, low = ON), RT+ (relay drive) | 0 / 12 V | In (tap) | EPS ECU B13/B11 |

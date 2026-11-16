@@ -24,36 +24,37 @@ TITLES = {   # region -> (long title, short title)
     "overlay": ("OUT: OVERLAY (CH-A ANALOG)", "OUT: OVERLAY"),
     "backup": ("1S LiPo BACKUP", "BACKUP"),
     "ch_a": ("CH-A CONTROL (F280049C)", "CH-A CONTROL"),
-    "ch_b": ("CH-B MONITOR (F280049C)", "CH-B MONITOR"),
+    "ch_b": ("CH-B MONITOR (TMS570)", "CH-B MONITOR"),
     "guard": ("CH-C GUARD (NO SOFTWARE)", "CH-C GUARD"),
     "measure": ("MEASURE: MONITORS + TEST", "MEASURE"),
     "tp": ("TEST PADS: IN | OUT | MEASURED", "TEST PADS"),
 }
-LED_LABELS = {"LEDA_A": "HB A", "LEDA_B": "HB B", "LI_VBAT": "VBAT", "LI_5V0A": "5V A", "LI_5V0B": "5V B",
+LED_LABELS = {"LEDA_A": "HB A", "LEDA_B": "HB B", "LI_VBAT": "VBAT",
               "LI_3V3A": "3V3 A", "LI_3V3B": "3V3 B", "LI_FLT_A": "FLT A", "LI_FLT_B": "FLT B",
-              "LI_CAN_A": "CAN A", "LI_CAN_B": "CAN B", "LI_ENG_A": "ENG A", "LI_PRM_B": "PRM B",
+              "LI_ENG_A": "ENG A", "LI_PRM_B": "PRM B",
               "LI_SUP_A": "SUP A", "LI_SUP_B": "SUP B", "LI_GTRIP": "TRIP", "LI_K1": "K1 ON", "LI_K2": "K2 ON",
-              "LI_CHG": "CHG", "LI_CHGD": "DONE", "LI_CHGPG": "PWR", "LI_LBO": "LOW"}
+              "LI_CHG": "CHG", "LI_LBO": "LOW"}
 LED_LEGEND = [
     "LEDS (FRONT)",
-    "VBAT 5V A/B 3V3 A/B  green: rail present",
+    "VBAT 3V3 A/B  green: rail present",
     "HB A/B  green: firmware heartbeat",
     "FLT A/B  red: latched fault, SAFE",
-    "CAN A/B  yellow: CAN frame",
-    "ENG A  orange: overlay engaged",
-    "PRM B  orange: CH-B grants its low side",
+    "ENG A  yellow: overlay engaged",
+    "PRM B  yellow: CH-B grants its low side",
     "SUP A/B  red: watchdog or 5 V window fault",
     "TRIP  red: CH-C guard tripped (latched)",
     "K1 ON / K2 ON  blue: relay coil energised",
-    "CHG yellow / DONE green / PWR green: charger",
+    "CHG  yellow: LiPo charging",
     "LOW  red: LiPo below 3.0 V",
 ]
 NOTES = [
     "SAFE STATE: relays off = stock torque path (NC)",
     "Overlay needs K1 AND K2: CH-A high side, CH-B low side, CH-C guard",
     "Relay coils are never on backup power",
-    "12 V in: 5 A ATM blade fuse + 1.1 A PTC, SMBJ20A TVS",
-    "LiPo: 1S pack WITH its own PCM, JST-PH, pin 1 = +",
+    "12 V in: 3 A ATM fuse, 5 kW TVS, 1.1 A PTC, LM74700 ideal diode",
+    "J1: TE AMPSEAL 1-776087-1, plug 770680-1. Fit by hand after depanel",
+    "Spare headers: one channel per header. Never join CH-A to CH-B",
+    "LiPo: 3-wire 1S pack WITH PCM, JST-PH: + / - / NTC",
     "Stack: F sig | In1 GND plane | In2 sig | B sig",
     "Test pads: bench only. Don't probe VT3/VT6 while driving",
 ]
@@ -239,6 +240,8 @@ class Silk:
     def connector_labels(self, j1):
         x1 = _cy(j1)[2]
         for p in j1.Pads():
+            if not p.GetNumber():                # the AMPSEAL's unnumbered mounting holes
+                continue
             net = p.GetNetname().split("/")[-1]
             y = to_mm(p.GetPosition().y)
             t = self.text(f"{J1_SHORT.get(net, net)}", x1 + 0.3, y, 0.8, pcbnew.F_SilkS)
@@ -320,7 +323,7 @@ class Silk:
                     "Honda Insight G1 EPS: VT3/VT6 interceptor",
                     "ISO 26262 development item: SG1 ASIL D = B(D)+B(D)",
                     "Not road-legal until validated"], W - 8.0, H - 14.0, 1.2, 80, 10)
-        pins = [(int(p.GetNumber()), p.GetNetname().split("/")[-1]) for p in j1.Pads()]
+        pins = [(int(p.GetNumber()), p.GetNetname().split("/")[-1]) for p in j1.Pads() if p.GetNumber()]
         lines = ["J1 VEHICLE HARNESS (pin: net, function)"] + \
                 [f"{n:2d}  {net}  {J1_LONG.get(net, '')}" for n, net in sorted(pins)]
         self.block(lines, 48.0, 6.0, TABLE_H, 40, 40)

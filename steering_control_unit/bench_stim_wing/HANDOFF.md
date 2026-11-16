@@ -42,7 +42,7 @@ Standing constraints: **don't order anything**, and ask before publishing, pushi
 |---|---|---|---|
 | **NEP** (engine speed) | B14 BLU | ECM open-collector, pull-up to **~12 V**; EPS input has a pull-down | **1.5 pulses per engine rev**: 900 rpm = 22.5 Hz, 2,000 = 50 Hz, 6,000 = 150 Hz (MuddersMIMA `engine_signals.h`) |
 | **VSP** (vehicle speed) | B4 BLU/WHT | VSS open-collector, **0–5 V**; EPS input has a pull-down | **~4,450 pulses/mile, about 1.24 Hz per mph. UNVERIFIED** (5 pulses per tyre rev × 165/65R14) |
-| **VT3, VT6** (torque) | B10, B8 (gearbox 7-pin: 3, 1) | Inductive sensor IC, about **1.5–3.5 V** when steering, ~2.5 V centre | The two channels probably move in opposite directions around 2.5 V. **Not confirmed**: log a real capture first |
+| **VT3, VT6** (torque) | B10, B8 (gearbox 7-pin: 3, 1) | Inductive sensor IC, about **1.5–3.5 V** when steering, ~2.5 V centre | **Measured 2026-11-15: the two channels move in phase** (same gain, VT6 10–20 mV above VT3), rest about 2.55 V, stops at about 1.2 / 3.8 V. Fake both the same way, matched within about 15 mV (`data_capture/bench_data/2026-11-15`) |
 | **IG1** | B6 YEL | Ignition, battery voltage | Needed only on a bench EPS that's out of the car. Low current |
 
 - **NEP alone should make the EPS close its motor relay** with the engine off. RT+ (B11) goes high and the lamp (WLP B13) goes out. Confirm this on the first run.

@@ -73,6 +73,8 @@ The NEP pull-up shares the EPS supply, so the NEP high level tracks the 12 V rai
 
 ### 3.1 Requirements and documents to change (one change request, "CR-01")
 
+**Applied 2026-11-16 as rev 1.1** (docs/06 R9): `design.py`, `01`, `03`, `04`, `05`, `12`, the FMEDA model and `07`. The resistor values (Δmax) and the layout still wait for gates G2 and G3.
+
 | Where | Says now | Becomes |
 |---|---|---|
 | `01` A1, F2, I1 | VT3/VT6 are differential; antisymmetric ±Δ | In phase. A1 is disproved. The offset is the same on both lines |
@@ -84,14 +86,14 @@ The NEP pull-up shares the EPS supply, so the NEP high level tracks the 12 V rai
 | `04` §6, `11` §4.4 | Dependent failures | Redo for the analog path (rule R1 below) |
 | `safety/element_model.py`, `rev2_trade.py` | E08 "Delta, inverter, summers" | Split into same-direction and one-line failure modes, then re-run |
 | `11` §4.1 | Speed stage cut because the EPS lowers assist with speed | Unproven. Decide at gate G2 |
-| Outside Icarus | `EPS_PINOUT.md` "probably opposite directions"; bench stim wing notes | Same correction (follow-up, §7) |
+| Outside Icarus | `EPS_PINOUT.md` "probably opposite directions"; bench stim wing notes | Corrected 2026-11-16 |
 
 ### 3.2 New design rules
 
 | # | Rule | Why |
 |---|---|---|
-| **R1** | **No single fault may move VT3 and VT6 the same way by more than Δmax.** | This replaces "keep the offset antisymmetric" as the SG1 rule. Today both raw-signal followers share one quad op-amp and both summers share another, on one 5 V rail. A lost supply pin or a latch-up in either package rails **both** lines the same way, and nothing bounds it until the relays drop. Under the old assumption that looked like a harmless sum error. It's a full-scale steering command |
-| **R2** | **A railed op-amp must not exceed the normal limit.** | Today the DAC can command 0.18 V, but a railed buffer can reach 0.37 V, because the buffers run from 5 V and the DAC from 3.3 V. Running the command buffer from the DAC's own 3.3 V closes that gap for that buffer. The midpoint buffer needs its own answer, for example a resistor-only midpoint |
+| **R1** | **No single fault may move VT3 and VT6 the same way by more than Δmax.** | This replaces "keep the offset antisymmetric" as the SG1 rule. Rev 1.0 had both raw-signal followers in one quad op-amp and both summers in another, on one 5 V rail. *Applied in rev 1.1: one package per line, shared command stage on 3.3 V.* A lost supply pin or a latch-up in either package rails **both** lines the same way, and nothing bounds it until the relays drop. Under the old assumption that looked like a harmless sum error. It's a full-scale steering command |
+| **R2** | **A railed op-amp must not exceed the normal limit.** | In rev 1.0 the DAC could command 0.18 V, but a railed buffer could reach 0.37 V, because the buffers run from 5 V and the DAC from 3.3 V. Running the command buffer from the DAC's own 3.3 V closes that gap for that buffer. The midpoint buffer needs its own answer, for example a resistor-only midpoint |
 | **R3** | **Driver torque needs a zero reference.** | Two opposite signals would have cancelled supply, ground and offset drift. In-phase signals don't. Measure both lines against the T/S GND tap, scale by Vcc2, and use a stored zero that is checked hands-off at key-on. Budget for a rest band of ±25 mV |
 | **R4** | **The override threshold must sit between the rest band and Δmax.** | A driver holding against the overlay shows up on the sensor side as at most Δmax in the opposite direction. The threshold has to be below that and above about ±0.05 V of zero uncertainty. With Δmax = 0.18 V that leaves a narrow gap |
 | **R5** | **Keep the EPS side matched as well as the sensor is.** | The real pair agrees within ±13 mV. Provisional ε_diff: 15 mV, to be set below the EPS's own mismatch threshold once that's measured |
@@ -267,7 +269,6 @@ Two people from V2 on, no passengers, hardware kill switch (M1) in reach, bypass
 ## 7. Follow-ups outside this plan
 
 - `eps_bench_nep`: `tone()` rounds 22.5 Hz down to 22 Hz, so "900 rpm" is 880 and "1500" is 1480. Use a timer if exact rpm ever matters.
-- `EPS_PINOUT.md` and the bench stim wing notes still say VT3/VT6 probably move in opposite directions.
 - Doc 11 §4.1 states that the EPS lowers assist with speed as if it were known. It's an assumption until phase 3.
 
 ## Sources

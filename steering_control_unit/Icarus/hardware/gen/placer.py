@@ -28,6 +28,7 @@ STEP = 0.25                      # search grid (mm)
 R_MAX = 14.0                     # give up searching beyond this distance from the target pad
 GROW = 2.0                       # cost per mm of cluster bounding-box growth (width + height)
 ANCHOR_ROT = {}                  # anchor ref -> 0/90/180/270, set by make_pcb from the config's anchor_rot
+CLOCK_NETS = {"OSCIN_B", "OSCOUT_B", "X1_A"}
 
 
 def is_passive(p):
@@ -321,6 +322,12 @@ def _fill(cl, refs, parts, net_size):
     order."""
     cl.parts_lib = {r: parts[r]["lib"] for r in parts}
     todo = _hf_first(refs, parts, cl.geo)
+    # Clock parts first (rev 1.0): with 0805 decoupling round a QFP, a crystal placed after the caps ended up 8 mm from
+    # its pins. The crystal, then its load caps and the oscillator's series resistor, take the spots at the clock pins.
+    for ref in sorted((r for r in todo if {n.split("/")[-1] for n in cl.geo[r].nets.values()} & CLOCK_NETS),
+                      key=lambda r: (not parts[r]["lib"].startswith("Device:Crystal"), cl.order[r])):
+        if attach(cl, ref, parts, net_size):
+            todo.remove(ref)
     while todo:
         dec = [r for r in todo if is_decap(r, parts, cl.geo)
                and (cl.owner.get(r) in cl.pos if r in cl.owner else

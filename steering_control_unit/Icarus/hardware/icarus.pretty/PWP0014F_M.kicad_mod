@@ -132,6 +132,14 @@
 		(width 0)
 		(fill solid)
 	)
+	(pad "15" thru_hole circle
+		(at 0 0)
+		(size 1.3 1.3)
+		(drill 0.8)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "5b9c7f60-1d3e-4a7e-9b11-0c2f6a100015")
+	)
 	(pad "1" smd rect
 		(at -3.049999 -1.950001 90)
 		(size 0.449999 1.599999)
@@ -227,18 +235,6 @@
 	)
 	(pad "15" thru_hole circle
 		(at 0.750001 -1.5)
-		(size 0.499999 0.499999)
-		(drill 0.2032)
-		(layers *.Cu *.Mask)
-	)
-	(pad "15" thru_hole circle
-		(at 0.750001 0)
-		(size 0.499999 0.499999)
-		(drill 0.2032)
-		(layers *.Cu *.Mask)
-	)
-	(pad "15" thru_hole circle
-		(at -0.750001 0)
 		(size 0.499999 0.499999)
 		(drill 0.2032)
 		(layers *.Cu *.Mask)

@@ -1,0 +1,6 @@
+Digi-Key Part Number,Manufacturer Part Number,Quantity,Qty needed,Customer Reference,Note
+10.0KXBK-ND,MFR-25FBF52-10K,10,2,"R1, R2","10k series, DAC pin to EPS input, one per line (1/4 W 1 % metal film)"
+4.02KXBK-ND,MFR-25FBF52-4K02,10,2,"R3, R4","4.02k pull-up, EPS input to Vcc2 (B2, 5 V)"
+RNF14FTD4K75CT-ND,RNF14FTD4K75,2,2,"R5, R6","4.75k pull-down, EPS input to T/S GND (B9); Stackpole 1/4 W 1 % (Yageo's 4K75 is out)"
+1.00KXBK-ND,MFR-25FBF52-1K,10,1,R7,1k for the bench EPS lamp LED from 12 V to B13
+754-1264-ND,WP7113ID,1,1,D1,"5 mm red LED, bench EPS lamp (blinks the DTCs)"

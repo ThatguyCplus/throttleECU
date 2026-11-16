@@ -26,8 +26,9 @@ Read this first if you're picking the work up. The facts below are kept current 
 | Schematic | `python gen/make_sch.py` (writes all `.kicad_sch` files, `icarus.kicad_sym`, lib tables) |
 | ERC | `kicad-cli sch erc --severity-all -o erc.rpt icarus.kicad_sch` (expect 0) |
 | Netlist | `kicad-cli sch export netlist --format kicadsexpr -o icarus.net icarus.kicad_sch` |
-| Netlist check | compare against `design.py` (snippet in git history / earlier turns; expect 0 mismatches) |
+| Netlist check | `python gen/check_netlist.py` (every design net against the export, pin by pin; expect 0 mismatches) |
 | Safety | `cd ../safety && python analyze.py` → `docs/07_FMEDA_FTA.md` |
+| DigiKey list | `python gen/digikey_list.py check` (live stock through `~/tools/digikey_mcp`, cached in `gen/digikey_stock.json`), then `python gen/digikey_list.py write` → `steering_control_unit/digikey_lists/icarus_rev<REV>.csv` and `eps_bench_dac_rig.csv` |
 | PCB place | `"C:\Program Files\KiCad\10.0\bin\python.exe" gen/make_pcb.py place` → `icarus.kicad_pcb` + `gen/route/icarus.dsn` |
 | Route | `JAVA=<jre25>/bin/java sh gen/route.sh` (Freerouting 2.2.0 needs Java 25) |
 | PCB finish | `... make_pcb.py finish` (imports SES, GND pours on F/In2/B, fills) |
@@ -37,13 +38,13 @@ Read this first if you're picking the work up. The facts below are kept current 
 - **Java 25 (Temurin JRE):** the session scratchpad, `.../scratchpad/jre25/jdk-25.0.5+8-jre/bin/java.exe`. It's temporary; re-download with the user's OK if it's gone.
 - **Freerouting:** `%USERPROFILE%/Documents/KiCad/10.0/3rdparty/plugins/app_freerouting_kicad-plugin/jar/freerouting-2.2.0.jar`.
 
-## State (2026-11-05)
+## State (2026-11-16)
 
 | Item | State |
 |---|---|
-| Schematic | **rev 0.9**: 640 parts. Adds Q901 (reversed-cell FET), D901 (low-cell cutoff), C901 (LM74700 ANODE cap), 3-way J5 with the NTC on the pack, 3 A fuse. New parts count from 901. ERC 2 warnings, both the unconnected PGA1I spare |
-| Safety analysis | SPFM 99.99 %, LFM 98.8 %, PMHF 0.086 FIT (placeholder rates); F14-F17 in docs/06 |
-| PCB | **rev 0.9, 100 x 100 mm, routed:** DRC 0, unconnected 0, parity 0. Config A (`ICARUS_CONFIG=A`, `ICARUS_TP_LABEL=4.5`), stack SGSS. About 266 mm of signals on In1 (docs/06 F25). Pin 18 PGA1_IN has no header (docs/09). **Routing has hand edits after `make_pcb.py finish`, so the `.kicad_pcb` is the source for copper; rerunning `place` loses them.** J5 on the bottom edge. `gen/widen_power.py` and `gen/dfm_fix.py` ran after routing. Order with 1 oz inner copper. Fab files in `hardware/fab`, details in docs/10 |
+| Schematic | **rev 1.1** (in-phase overlay, docs/14 CR-01, `hardware/README.md` "Rev 1.1 changes"): 539 parts, 332 nets, ERC 0 / 0, netlist parity 332 / 332 (`gen/check_netlist.py`). Rev 1.0 (efb4983) was the hand-solder, single-sided redesign: 0805 passives, every part on top |
+| Safety analysis | SPFM 99.99 %, LFM 98.96 %, PMHF 0.093 FIT (placeholder rates); pessimistic case 1.25 FIT. F35 / R9 in docs/06 (in-phase overlay); the duplicate E21 id is fixed (speed stage = E22) |
+| PCB | **rev 1.1, 152 x 152 mm, placed, not routed** (config S, `make_pcb.py place` from the rev 1.1 netlist; placement DRC in `gen/route/drc_place11.rpt`). Routing needs Freerouting with Java 25 (re-download with the user's OK) and takes about 1.5 h; rev 2.0 replaces this board, so route only if a rev 1.1 board is wanted. Routed rev 0.9 (100 x 100) stays on branch `icarus-rev08-fab` (3f75640); its fab files in `hardware/fab` and docs/10 still describe rev 0.9 |
 | Earlier boards | Routed rev 0.5 (152 × 115) kept in `gen/route/icarus_rev05_routed.kicad_pcb` + `gen/route/fab_rev05/`. BOM review in docs/08 |
 | Last commit | Rev 0.9 is on branch `icarus-rev08-fab`, not pushed. `.kicad_prl` keeps the user's uncommitted edits |
 
@@ -56,7 +57,7 @@ Read this first if you're picking the work up. The facts below are kept current 
 - **Self-test plan (docs/12):** tests with a real offset only while the EPS motor relay is open (key-on engine off, parked post-run), with CH-B enforcing that interlock through its relay switches. Adds M1–M10, including a hardware disengage in the coil return, coil shunts, OVL taps, redundant driver lamp, seat sense on J1 pin 14, and sleep / post-run hold.
 - **Datasheets checked (docs/13):** pin data in `hardware/gen/rev2_parts.py` (run it: self-check). K2 = Panasonic TX2SA-12V-Z, same pins as K1. No ERRORSTS inverter; PMIC POST_RUN latch replaces the self-hold transistors. **Open before the schematic:** D1 load-dump margin (PMIC 40 V abs max), D2 VDD1 FET, D7 ERRORSTS on GPIO28/29.
 - **Unexplored and blocking (2026-11-15): is a stuck Δmax controllable?** The FMEDA says how often the board fails, not how bad it is. Δmax and FTTI are still TBD-DATA, and cutting the speed stage made the Insight EPS's own speed-dependent assist (and its VSP input) part of the safety argument. Unknown: what the EPS does when VSP is lost; if it falls back to full assist, size Δmax at the highest assist gain, not "the highest speed". Measure on the bench EPS first: fixed offset vs motor current / rack torque at several VSP values and with VSP removed. The result sets the limit resistors and decides whether the speed stage returns.
-- **First EPS bench data (2026-11-16): read docs/14 before touching the overlay.** VT3 and VT6 move **in phase** (A1 disproved), so the overlay adds the same Δ to both lines and the checks compare the VT6 − VT3 difference, not the sum. Same-direction faults are now the dangerous ones (rule R1: redo the dependent-failure analysis of the analog path). The EPS assist curve at 0 mph is flat within ±0.2 V of 2.505 V and reaches full current by 0.7 V; ±0.18 V may not steer at all. Numbers: `data_capture/tools/bench_design_numbers.py`. Nothing in `design.py`, `03`, `04`, `12` or the FMEDA model is changed yet (that is change request CR-01, after gate G1).
+- **First EPS bench data (2026-11-16): read docs/14 before touching the overlay.** VT3 and VT6 move **in phase** (A1 disproved), so the overlay adds the same Δ to both lines and the checks compare the VT6 − VT3 difference, not the sum. Same-direction faults are now the dangerous ones (rule R1: redo the dependent-failure analysis of the analog path). The EPS assist curve at 0 mph is flat within ±0.2 V of 2.505 V and reaches full current by 0.7 V; ±0.18 V may not steer at all. Numbers: `data_capture/tools/bench_design_numbers.py`. CR-01 is applied as rev 1.1 (2026-11-16, docs/06 R9): identical summers, one op-amp package per line, the shared command stage on +3V3_A, the guard's SDIF difference check. Δmax and the summer values still wait for gate G2.
 - **Next:** bench phases 0–2 (doc 14 §4) to reach gate G1. In parallel, the parts that aren't blocked: open parts (doc 13 §3) and the power, MCU, CAN and coil-driver sheets of the rev 2.0 `design.py`. The overlay sheet waits for G1 (wiring), G2 (resistor values) and G3 (layout).
 
 ## Rev 0.4 additions (this chunk)
