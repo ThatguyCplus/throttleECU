@@ -76,6 +76,7 @@ static RTC_PCF8523 rtc;
 static LeadDiag leadDiag;
 
 static bool sdOk = false, sdFault = false, rtcOk = false, rtcFromBuild = false;
+static bool i2cOk = false;   // false = no pull-ups on SDA/SCL (Adalogger not fitted)
 static bool fileOpen = false, manualRecord = false, liveView = false;
 static char fileName[16] = "";
 static uint32_t nextFileIndex = 1, recordsWritten = 0;
@@ -532,7 +533,8 @@ static void printStatus() {
   Serial.println(zeroDone ? F(" V (measured this key cycle)") : F(" V (not yet measured)"));
   Serial.print(F("manual record: ")); Serial.println(manualRecord ? "ON" : "off");
   Serial.print(F("rtc: "));
-  if (!rtcOk) Serial.println(F("not found (files get startUnix = 0)"));
+  if (!i2cOk) Serial.println(F("I2C bus has no pull-ups (Adalogger not fitted?), clock and ADS1115 skipped"));
+  else if (!rtcOk) Serial.println(F("not found (files get startUnix = 0)"));
   else {
     Serial.print(rtc.now().timestamp());
     Serial.println(rtcFromBuild ? F("  (set from build time, use t<unix> to correct)") : F(""));
@@ -594,7 +596,16 @@ void setup() {
   const uint8_t analogPins[] = {CFG_PIN_VCC2, CFG_PIN_VBAT, CFG_PIN_VT3, CFG_PIN_VT6, CFG_PIN_IMOT};
   fastadc::begin(analogPins, sizeof(analogPins), CFG_ADC_AVG_LOG2);
 
-  rtcOk = rtc.begin();
+  // The I2C pull-ups live on the Adalogger. Without them the SAMD Wire driver
+  // waits forever on the first transfer, so probe the lines first: with the
+  // internal pull-downs on, external pull-ups still read high.
+  pinMode(PIN_WIRE_SDA, INPUT_PULLDOWN);
+  pinMode(PIN_WIRE_SCL, INPUT_PULLDOWN);
+  delayMicroseconds(100);
+  i2cOk = digitalRead(PIN_WIRE_SDA) && digitalRead(PIN_WIRE_SCL);
+  pinMode(PIN_WIRE_SDA, INPUT);
+  pinMode(PIN_WIRE_SCL, INPUT);
+  rtcOk = i2cOk && rtc.begin();
   if (rtcOk) {
     if (!rtc.initialized() || rtc.lostPower()) {
       rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
